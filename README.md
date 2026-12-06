@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), and Step 3 (maze generation) are complete. Heat simulation, player rules, session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), and Step 4 (heat simulation) are complete. Player rules, session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -21,6 +21,15 @@ Step 1 (scaffold), Step 2 (seeded randomness), and Step 3 (maze generation) are 
 - Tile kinds come from the same seed: `TILE_FUEL` (burns hot, 176-255 fuel), `TILE_DAMP` (never ignites, fuel 0), `TILE_ASH_PRONE` (leaves permanent ash), and `TILE_FLOOR`. Densities are tunable via `fuelDensity` / `dampDensity` / `ashDensity`; the start and exit are always plain floor.
 - Carving, braiding, and tile placement each draw from an independent `fork()` of the seed, so changing one stage never shifts the others.
 - Helpers: `hasWall`, `isOpen`, `neighbour(s)`, `isDeadEnd`, `kindAt`, `fuelAt`, `bfsOrder`, `shortestPath`, `isFullyReachable`, `deadEndCount`, `edgeCount`, `renderAscii`, plus `serializeMaze` / `deserializeMaze` / `mazeFingerprint` for byte-for-byte determinism checks and replay logs.
+
+## Heat simulation (`src/engine/heat.ts`)
+
+- `createHeatField(maze, seed, options?)` builds the mutable heat state: per-tile heat (0-255), burning flags, permanent ash flags, and remaining burn ticks. The wind (`windFromSeed(seed)`: direction + strength in [0.2, 1]) is derived from the seed, so a daily seed gives everyone the same wind; `windDir` / `windStrength` can override it.
+- `tickHeat(maze, field)` advances exactly one fixed tick in a deterministic order: burn-out (fuel consumed, then permanent ash), ignition (heat >= `ignitionThreshold`, default 120), wind-biased spread to open neighbours (`spreadProbability`: downwind more likely, upwind never), then decay (`decayRate` per tick, never below zero).
+- `depositHeat(maze, field, x, y, amount)` adds heat (the spark's trail); ash tiles absorb nothing, heat caps at 255. Damp tiles get hot but never ignite and never receive spread.
+- `igniteAt(maze, field, x, y)` is deliberate ignition (burn a shortcut); it refuses damp, ash, and fuel-less tiles.
+- Tunables via `HeatOptions`: `ignitionThreshold`, `decayRate`, `spreadRate`, `burnTicks`, `fuelBurnRate`, `spreadHeat`, `windDir`, `windStrength`.
+- Helpers: `heatAt`, `isBurning`, `isAsh`, `burningCount`, `ashCount`, `maxHeat`, `renderHeatAscii` (CLI overlay), plus `serializeHeatField` / `deserializeHeatField` / `heatFingerprint` for replay logs and tick-for-tick determinism assertions (`tests/heat.test.ts`).
 
 ## Requirements
 

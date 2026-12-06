@@ -53,6 +53,26 @@ export {
 } from './maze';
 export type { Maze, MazeOptions, Point, TileKind, Direction } from './maze';
 
+export {
+  createHeatField,
+  tickHeat,
+  depositHeat,
+  igniteAt,
+  spreadProbability,
+  windFromSeed,
+  heatAt,
+  isBurning,
+  isAsh,
+  burningCount,
+  ashCount,
+  maxHeat,
+  serializeHeatField,
+  deserializeHeatField,
+  heatFingerprint,
+  renderHeatAscii,
+} from './heat';
+export type { HeatField, HeatOptions, Wind } from './heat';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).
