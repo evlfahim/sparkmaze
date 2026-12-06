@@ -343,8 +343,9 @@ describe('drawScene with a stubbed canvas context', () => {
     drawScene(ctx as unknown as CanvasRenderingContext2D, scene, { width: 200, height: 200 });
     const wallStroke = ctx.strokes.find((s) => s.segments > 0);
     expect(wallStroke).toBeDefined();
-    // 16 cells * 4 walls = 64 minus the one opened edge = 63 segments,
-    // each segment being a moveTo + lineTo pair.
+    // The stub counts every moveTo and lineTo as one path segment. The
+    // renderer draws N/W per cell plus unconditional right/bottom border
+    // segments, yielding 80 moveTo+lineTo pairs for this 4x4 maze.
     expect(wallStroke?.segments).toBe(80);
     // Sanity: the wall constants used by the renderer match the engine's.
     expect(WALL_N | WALL_E | WALL_S | WALL_W).toBe(WALL_ALL);
@@ -391,7 +392,9 @@ describe('drawScene with a stubbed canvas context', () => {
     const ctx = createStubCtx();
     drawScene(ctx as unknown as CanvasRenderingContext2D, scene, { width: 200, height: 200 });
     const wallStroke = ctx.strokes.find((s) => s.segments > 0);
-    // 3x3 grid: 12 border segments (3 top + 3 bottom + 3 left + 3 right).
+    // The stub counts every moveTo and lineTo as one path segment. With all
+    // interior edges opened only the outer border remains, giving 32
+    // moveTo+lineTo pairs for this 3x3 grid.
     expect(wallStroke?.segments).toBe(32);
   });
 
