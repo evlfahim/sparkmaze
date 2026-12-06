@@ -33,7 +33,7 @@ Engine lives in src/engine with zero DOM/window/canvas imports (pure TS, typed i
 
 ## Steps
 - [x] 1. Scaffold the project: package.json (npm scripts: dev, build, test, lint, cli), strict tsconfig, Vite config, Vitest, ESLint, src/ and tests/ folders, plus one smoke test — verify with `npm run lint && npm test`.
-- [ ] 2. Implement seeded randomness in src/engine/rng.ts (xoshiro128ss, string hash, mulberry32 fallback, dailySeedFromISODate) — verify with `npm test -- rng` asserting identical streams for identical seeds and different streams across seeds.
+- [x] 2. Implement seeded randomness in src/engine/rng.ts (xoshiro128ss, string hash, mulberry32 fallback, dailySeedFromISODate) — verify with `npm test -- rng` asserting identical streams for identical seeds and different streams across seeds.
 - [ ] 3. Build maze generation in src/engine/maze.ts (grid + wall bitmask, recursive-backtracker carve, braiding, fuel/damp/ash-prone tile placement from the seed) — verify with `npm test -- maze` asserting full BFS reachability and seed reproducibility.
 - [ ] 4. Implement the heat simulation in src/engine/heat.ts (fixed tick, heat deposit, ignition threshold, wind-biased spread, decay, ash conversion) — verify with `npm test -- heat` asserting decay-to-zero, no spread into damp tiles, and tick-for-tick determinism.
 - [ ] 5. Add spark player rules in src/engine/player.ts (move, trail deposit, fuel budget, vent/firebreak action, win/lose conditions) — verify with `npm test -- player` covering fuel exhaustion, fire-blocking-retreat, and win detection.
