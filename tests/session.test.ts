@@ -131,9 +131,12 @@ describe('step: fixed-step loop', () => {
 
   it('stops ticking once the run is over (win freezes the field)', () => {
     const maze = makeFlatMaze(3, 2);
-    const field = createHeatField(maze, 'win-test');
+    // A very high ignition threshold keeps the trail from igniting, so the
+    // win test measures tick freezing rather than fire dynamics.
+    const field = createHeatField(maze, 'win-test', { ignitionThreshold: 255 });
     const session = makeSession(maze, field, { ticksPerAction: 5 });
-    // Walk to the exit (bottom-right corner) in two moves.
+    // Walk to the exit (bottom-right corner) in three moves.
+    step(session, { type: 'move', dir: 1 });
     step(session, { type: 'move', dir: 1 });
     expect(session.status).toBe('playing');
     const result = step(session, { type: 'move', dir: 2 });
@@ -141,8 +144,8 @@ describe('step: fixed-step loop', () => {
     expect(session.status).toBe('won');
     expect(session.endReason).toBe('reached-exit');
     // The winning move ends the run before its tick, so the field is frozen
-    // at the tick count of the previous action.
-    expect(session.field.tick).toBe(1);
+    // at the tick count of the previous actions (two actions x 5 ticks).
+    expect(session.field.tick).toBe(10);
   });
 
   it('records every action in the replay log, rejected ones included', () => {
@@ -167,8 +170,9 @@ describe('step: fixed-step loop', () => {
 
   it('refuses to step after the run is over', () => {
     const maze = makeFlatMaze(3, 2);
-    const field = createHeatField(maze, 'over-test');
+    const field = createHeatField(maze, 'over-test', { ignitionThreshold: 255 });
     const session = makeSession(maze, field);
+    step(session, { type: 'move', dir: 1 });
     step(session, { type: 'move', dir: 1 });
     step(session, { type: 'move', dir: 2 }); // reach the exit
     expect(session.status).toBe('won');
@@ -176,7 +180,7 @@ describe('step: fixed-step loop', () => {
     expect(result.applied).toBe(false);
     expect(result.reason).toBe('run-over');
     expect(result.status).toBe('won');
-    expect(session.log).toHaveLength(2); // rejected post-win steps are not logged
+    expect(session.log).toHaveLength(3); // rejected post-win steps are not logged
   });
 
   it('ends with timeout when maxTicks is exceeded', () => {
