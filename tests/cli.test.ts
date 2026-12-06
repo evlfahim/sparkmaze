@@ -10,8 +10,8 @@ import {
   resolveSeed,
   runCli,
   sessionOptionsFromArgs,
-  solveGreedy,
 } from '../src/cli';
+import { solveGreedy } from '../src/engine/index';
 import { createSession, dailySeedFromISODate, getScore } from '../src/engine/index';
 
 describe('parseArgs', () => {

@@ -118,6 +118,24 @@ export type {
   RunLog,
 } from './session';
 
+export {
+  directionBetween,
+  bfsPathAroundFire,
+  solveGreedy,
+} from './solver';
+
+export {
+  PRESETS,
+  PRESET_IDS,
+  getPreset,
+  isPresetId,
+  resolvePresetOptions,
+} from './presets';
+export type { PresetId, DifficultyPreset, PresetTuning, WindPattern } from './presets';
+
+export { runBalance, balanceSeeds } from './balance';
+export type { RunOutcome, BalanceReport } from './balance';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).

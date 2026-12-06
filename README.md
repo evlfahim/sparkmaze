@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), and Step 10 (daily mode) are complete. Difficulty tuning and accessibility hardening land in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), Step 10 (daily mode), and Step 11 (difficulty presets + balance tests) are complete. Accessibility hardening and the plugin boundary land in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -50,7 +50,7 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 
 - `npm run cli -- --seed 2025-06-07 --solve` prints the ASCII maze, runs the greedy reference solver, then prints the final heat overlay, the score block, the session fingerprint, and the replay log.
 - `--seed daily` resolves to today's shared daily seed (`dailySeedFromISODate`); integer seeds are accepted as numbers.
-- Other flags: `--width`, `--height`, `--ticks-per-action`, `--max-ticks`, `--help`. Unknown flags exit with code 2.
+- Other flags: `--preset <id>` (easy/normal/hard/inferno), `--width`, `--height`, `--ticks-per-action`, `--max-ticks`, `--help`. Unknown flags or preset ids exit with code 2.
 - The greedy solver (`solveGreedy`) walks the BFS shortest path to the exit, rerouting around burning/ash tiles as the fire evolves; when the exit is unreachable it steps toward the neighbour with the most open sides (deterministic tie-break).
 - Fully deterministic: the same seed and flags produce byte-identical output across invocations (asserted in `tests/cli.test.ts`).
 
@@ -77,6 +77,14 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - Offline share strings: `buildShareString` produces `DAILY1.<JSON>` carrying the date, streak, best streak, and the standard `SM1.` result string; `DailyTracker.decodeShare` / `verifyDailyShare` decode strictly and verify the embedded seed matches the date's shared seed. No server, no accounts.
 - Verified in `tests/daily.test.ts` (16 tests) with a faked clock across three dates: seed stability, per-day records, streak extension/reset/break, and share round-trips.
 
+## Difficulty presets and balance (`src/engine/presets.ts`, `src/engine/balance.ts`)
+
+- Four shipped presets — `easy`, `normal`, `hard`, `inferno` — each a named bundle of session tuning: maze size, fuel/damp/ash densities, braid, wind pattern (fixed direction + strength, or `'seed'` to derive from the run's seed), spread rate, ignition threshold, decay rate, and the spark's fuel budget. `getPreset(id)` / `isPresetId(id)` look them up; `resolvePresetOptions(tuning)` turns raw tuning into `SessionOptions`.
+- The greedy reference solver lives in `src/engine/solver.ts` (DOM-free) so the CLI, tests, and the balance harness all run the identical algorithm.
+- The balance harness (`runBalance(seeds, options)` + `balanceSeeds(label, count)`) runs the solver over a deterministic seed batch and reports win rate plus mean steps/tiles-burned/burn-efficiency. Same label → same batch → same report.
+- `tests/balance.test.ts` (12 tests) asserts the reference solver's win rate stays in a target band per preset (easy ≥ 0.90, normal ≥ 0.80, hard and inferno in 0.35–0.75), that difficulty rises monotonically, and that harder presets burn more tiles. Tune a number in `presets.ts`, re-run `npm test -- balance`, and the tests tell you whether the preset stayed in range.
+- CLI usage: `npm run cli -- --seed 2025-06-07 --preset hard --solve`.
+
 ## Requirements
 
 - Node 20+ (developed on Node 22)
@@ -101,7 +109,7 @@ npm run dev      # Vite dev server at http://localhost:5173
 
 ## Layout
 
-- `src/engine/` — DOM-free game engine (pure TypeScript; no window/document/canvas)
+- `src/engine/` — DOM-free game engine (pure TypeScript; no window/document/canvas): rng, maze, heat, player, session, solver, presets, balance
 - `src/ui/` — thin canvas/UI adapter (`render.ts` frame renderer, `app.ts` shell, `share.ts` result strings, `daily.ts` daily mode)
 - `src/main.ts` — browser entry point
 - `src/cli.ts` — headless CLI entry point
