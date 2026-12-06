@@ -9,10 +9,15 @@
  * Responsibilities:
  *  - HUD: fuel bar, heat readout, timer (ticks + wall clock), steps, status.
  *  - Input: arrow keys / WASD to move, Space to wait, V to vent, F for
- *    firebreak, P to pause, R to restart; swipe gestures on touch.
+ *    firebreak, P to pause, R to restart; swipe gestures on touch; on-screen
+ *    d-pad buttons for mobile.
  *  - Pause / restart controls.
  *  - Daily-seed banner (shows the seed and a share button).
  *  - Share-result encode/decode via src/ui/share.
+ *  - Accessibility (src/ui/a11y): reduced-motion preference, polite aria-live
+ *    status announcements, a focus trap over the shell, high-contrast palette
+ *    option, and a text description of the spark's position for keyboard-only
+ *    play (announced after every action).
  *
  * DOM-free by design: everything here is behind `mountApp`, which takes a
  * root element; tests can mount into a stubbed document.
@@ -30,6 +35,15 @@ import { maxHeat } from '../engine/heat';
 import type { PlayerAction } from '../engine/index';
 import { drawScene } from './render';
 import { encodeResult, decodeResult, type ShareResult } from './share';
+import {
+  createAnnouncer,
+  createFocusTrap,
+  describePosition,
+  prefersReducedMotion,
+  type Announcer,
+  type FocusTrap,
+  type MotionQuery,
+} from './a11y';
 
 /** How the shell was configured at mount time. */
 export interface AppOptions {
@@ -42,6 +56,18 @@ export interface AppOptions {
   readonly height?: number;
   /** Use the colorblind-safe heat palette. */
   readonly colorblindSafe?: boolean;
+  /** Use the high-contrast palette (pure-white walls, black backgrounds). */
+  readonly highContrast?: boolean;
+  /**
+   * Reduced-motion override. When omitted the shell reads the OS preference
+   * from `matchMedia('(prefers-reduced-motion: reduce)')` when available.
+   */
+  readonly reducedMotion?: boolean;
+  /**
+   * Media-query surface used to read the OS reduced-motion preference when
+   * `reducedMotion` is not set explicitly (tests inject a stub).
+   */
+  readonly motionQuery?: MotionQuery | null;
 }
 
 /** The mounted app handle (returned by `mountApp`). */
@@ -64,6 +90,12 @@ export interface App {
   score(): SessionScore;
   /** Encode the finished run as a share string. */
   shareString(): string;
+  /** True when the shell is running in reduced-motion mode. */
+  readonly reducedMotion: boolean;
+  /** The live announcer (for tests / diagnostics). */
+  readonly announcer: Announcer;
+  /** The focus trap guarding the shell. */
+  readonly focusTrap: FocusTrap;
 }
 
 /** Map keyboard keys to player actions. */
@@ -143,14 +175,36 @@ export function statusText(status: SessionStatus, endReason: string | null): str
   }
 }
 
+/** The on-screen d-pad buttons (mobile touch controls). */
+const DPAD_BUTTONS: readonly { readonly label: string; readonly action: PlayerAction }[] = [
+  { label: '↑ Move north', action: { type: 'move', dir: 0 } },
+  { label: '← Move west', action: { type: 'move', dir: 3 } },
+  { label: 'Wait', action: { type: 'wait' } },
+  { label: '→ Move east', action: { type: 'move', dir: 1 } },
+  { label: '↓ Move south', action: { type: 'move', dir: 2 } },
+] as const;
+
 /** Build the DOM for the shell. Exported for tests (stubbed document). */
 export function buildShell(root: HTMLElement, options: AppOptions): App {
   const width = options.width ?? 640;
   const height = options.height ?? 640;
 
+  // --- Accessibility preferences -------------------------------------------
+  const reducedMotion =
+    options.reducedMotion ??
+    prefersReducedMotion(
+      options.motionQuery ??
+        (typeof matchMedia === 'function'
+          ? matchMedia('(prefers-reduced-motion: reduce)')
+          : null),
+    );
+  const highContrast = options.highContrast ?? false;
+
   // --- DOM scaffolding -----------------------------------------------------
   const wrap = document.createElement('div');
   wrap.className = 'sparkmaze-shell';
+  if (reducedMotion) wrap.classList.add('sparkmaze-reduced-motion');
+  if (highContrast) wrap.classList.add('sparkmaze-high-contrast');
 
   const banner = document.createElement('div');
   banner.className = 'sparkmaze-banner';
@@ -170,6 +224,14 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
   statusEl.className = 'sparkmaze-status';
   statusEl.setAttribute('aria-live', 'polite');
   hud.append(fuelEl, heatEl, timerEl, stepsEl, statusEl);
+
+  // A dedicated polite live region for position descriptions (kept separate
+  // from the status line so game-state changes and position updates do not
+  // fight over one region).
+  const liveRegion = document.createElement('div');
+  liveRegion.className = 'sparkmaze-live';
+  liveRegion.setAttribute('aria-live', 'polite');
+  liveRegion.setAttribute('aria-atomic', 'true');
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -191,12 +253,25 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
   shareBtn.textContent = 'Share result';
   controls.append(pauseBtn, restartBtn, shareBtn);
 
+  // On-screen d-pad for mobile touch play (also keyboard reachable).
+  const dpad = document.createElement('div');
+  dpad.className = 'sparkmaze-dpad';
+  dpad.setAttribute('role', 'group');
+  dpad.setAttribute('aria-label', 'Touch controls');
+  for (const { label, action } of DPAD_BUTTONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.addEventListener('click', () => act(action));
+    dpad.append(btn);
+  }
+
   const shareOut = document.createElement('textarea');
   shareOut.className = 'sparkmaze-share';
   shareOut.readOnly = true;
   shareOut.setAttribute('aria-label', 'Share result string');
 
-  wrap.append(banner, hud, canvas, controls, shareOut);
+  wrap.append(banner, hud, liveRegion, canvas, controls, dpad, shareOut);
   root.append(wrap);
 
   const ctx = canvas.getContext('2d');
@@ -205,13 +280,34 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
   }
   const context: CanvasRenderingContext2D = ctx;
 
+  // --- Accessibility wiring -------------------------------------------------
+  const announcer = createAnnouncer(liveRegion);
+  const focusTrap = createFocusTrap(
+    {
+      focusables: () => {
+        const nodes = wrap.querySelectorAll<HTMLElement>('button, [tabindex]');
+        return Array.from(nodes).filter((el) => !el.hasAttribute('disabled'));
+      },
+    },
+    () => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement ? el : null;
+    },
+  );
+  focusTrap.activate();
+
   // --- Session state -------------------------------------------------------
   let session = createSession(options.seed);
   let paused = false;
   let destroyed = false;
 
   function repaint(): void {
-    drawScene(context, session, { width, height }, { colorblindSafe: options.colorblindSafe ?? false });
+    drawScene(
+      context,
+      session,
+      { width, height },
+      { colorblindSafe: options.colorblindSafe ?? false, highContrast },
+    );
     const score = getScore(session);
     fuelEl.textContent = `Fuel: ${score.fuelLeft}`;
     heatEl.textContent = `Heat: ${maxHeat(session.field)}`;
@@ -223,21 +319,37 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
     shareBtn.disabled = session.status === 'playing';
   }
 
+  /** Announce the run outcome when it changes (win/lose/pause/restart). */
+  function announceOutcome(): void {
+    if (paused) {
+      announcer.announce('Paused.');
+      return;
+    }
+    if (session.status !== 'playing') {
+      announcer.announce(statusText(session.status, session.endReason));
+    }
+  }
+
   function act(action: PlayerAction): void {
     if (destroyed || paused || session.status !== 'playing') return;
     step(session, action);
     repaint();
+    // Keyboard-only play: describe the new surroundings after every action.
+    announcer.announce(describePosition(session.maze, session.field, session.spark));
+    announceOutcome();
   }
 
   function pause(): void {
     if (session.status !== 'playing') return;
     paused = true;
     repaint();
+    announceOutcome();
   }
 
   function resume(): void {
     paused = false;
     repaint();
+    announcer.announce('Resumed.');
   }
 
   function restart(): void {
@@ -245,6 +357,7 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
     paused = false;
     shareOut.value = '';
     repaint();
+    announcer.announce('Restarted. ' + describePosition(session.maze, session.field, session.spark));
   }
 
   function score(): SessionScore {
@@ -257,6 +370,13 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
 
   // --- Input wiring --------------------------------------------------------
   function onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      // Focus trap: keep Tab cycling inside the shell.
+      if (focusTrap.handleTab(event.shiftKey)) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (event.key === 'p' || event.key === 'P') {
       event.preventDefault();
       if (paused) resume();
@@ -300,6 +420,7 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
   shareBtn.addEventListener('click', () => {
     shareOut.value = shareString();
     shareOut.select();
+    announcer.announce('Share string ready in the text box below.');
   });
   document.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -307,6 +428,7 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
 
   function destroy(): void {
     destroyed = true;
+    focusTrap.deactivate();
     document.removeEventListener('keydown', onKeyDown);
     canvas.removeEventListener('touchstart', onTouchStart);
     canvas.removeEventListener('touchend', onTouchEnd);
@@ -314,6 +436,7 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
   }
 
   repaint();
+  announcer.announce(describePosition(session.maze, session.field, session.spark));
 
   return {
     session,
@@ -327,6 +450,9 @@ export function buildShell(root: HTMLElement, options: AppOptions): App {
     destroy,
     score,
     shareString,
+    reducedMotion,
+    announcer,
+    focusTrap,
   };
 }
 

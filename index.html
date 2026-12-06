@@ -3,9 +3,144 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="SparkMaze: a browser maze where your spark trail ignites corridors and burns your retreat shut. One shared daily seed." />
+    <meta name="color-scheme" content="dark" />
     <title>SparkMaze</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0806;
+        --fg: #f2ede4;
+        --accent: #ffb300;
+        --focus-ring: #6ec6ff;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        line-height: 1.5;
+      }
+      #app {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0 0 0.5rem;
+      }
+      .sparkmaze-shell {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .sparkmaze-banner {
+        font-size: 0.9rem;
+        opacity: 0.85;
+      }
+      .sparkmaze-hud {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+      /* Visually hidden but available to screen readers. */
+      .sparkmaze-live {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        max-width: 640px;
+        height: auto;
+        touch-action: none; /* swipes drive the game, not the page */
+        border: 1px solid #333;
+      }
+      canvas:focus-visible,
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: 3px solid var(--focus-ring);
+        outline-offset: 2px;
+      }
+      .sparkmaze-controls,
+      .sparkmaze-dpad {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      button {
+        background: #1c1712;
+        color: var(--fg);
+        border: 1px solid #444;
+        border-radius: 6px;
+        padding: 0.5rem 0.9rem;
+        font: inherit;
+        cursor: pointer;
+        min-height: 44px; /* comfortable touch target */
+        min-width: 44px;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .sparkmaze-share {
+        width: 100%;
+        min-height: 2.5rem;
+        background: #14100c;
+        color: var(--fg);
+        border: 1px solid #444;
+        border-radius: 6px;
+        font-family: monospace;
+      }
+      .sparkmaze-help {
+        font-size: 0.85rem;
+        opacity: 0.8;
+      }
+      /* High-contrast mode: pure black background, white text, bright accents. */
+      .sparkmaze-high-contrast {
+        --bg: #000;
+        --fg: #fff;
+      }
+      .sparkmaze-high-contrast button {
+        background: #000;
+        border-color: #fff;
+        color: #fff;
+      }
+      /* Reduced motion: no transitions or animations anywhere in the shell. */
+      .sparkmaze-reduced-motion *,
+      .sparkmaze-reduced-motion *::before,
+      .sparkmaze-reduced-motion *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+      @media (prefers-contrast: more) {
+        :root {
+          --bg: #000;
+          --fg: #fff;
+        }
+      }
+    </style>
   </head>
   <body>
+    <a href="#app" class="sparkmaze-live">Skip to SparkMaze</a>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

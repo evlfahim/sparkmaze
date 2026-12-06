@@ -59,6 +59,8 @@ export interface Camera {
 export interface RenderOptions {
   /** Use the colorblind-safe (blue → yellow → white) heat palette. */
   readonly colorblindSafe?: boolean;
+  /** Use the high-contrast palette (pure-white walls, black backgrounds). */
+  readonly highContrast?: boolean;
   /** Margin in pixels around the fitted maze. Default 8. */
   readonly padding?: number;
   /** Background color. Default '#0a0806'. */
@@ -93,11 +95,30 @@ const HEAT_STOPS_COLORBLIND: readonly Rgb[] = [
   [255, 255, 255], // white
 ];
 
+/**
+ * High-contrast palette: near-black backgrounds, pure-white walls, and a
+ * heat ramp that jumps straight to maximum luminance so every heat level is
+ * readable against the dark tiles even at the smallest tile sizes. Used when
+ * the user asks for high contrast (or the OS forces it).
+ */
+const HEAT_STOPS_HIGH_CONTRAST: readonly Rgb[] = [
+  [0, 0, 0], // pure black (cold)
+  [255, 255, 255], // pure white (any heat above zero reads instantly)
+];
+
 const TILE_COLORS: Record<number, Rgb> = {
   0: [20, 16, 12], // floor
   [TILE_FUEL]: [36, 21, 5], // fuel: warm, ready to catch
   [TILE_DAMP]: [12, 26, 34], // damp: cool and wet
   [TILE_ASH_PRONE]: [28, 20, 32], // ash-prone: ashen violet
+};
+
+/** High-contrast tile bases: maximum separation between the four kinds. */
+const TILE_COLORS_HIGH_CONTRAST: Record<number, Rgb> = {
+  0: [0, 0, 0], // floor: pure black
+  [TILE_FUEL]: [64, 32, 0], // fuel: dark amber
+  [TILE_DAMP]: [0, 32, 64], // damp: dark blue
+  [TILE_ASH_PRONE]: [48, 0, 64], // ash-prone: dark violet
 };
 
 const COLOR_BURNING: Rgb = [255, 106, 0];
@@ -107,6 +128,12 @@ const COLOR_START: Rgb = [120, 220, 160];
 const COLOR_EXIT: Rgb = [140, 255, 140];
 const COLOR_SPARK_CORE: Rgb = [255, 251, 235];
 const COLOR_SPARK_GLOW: Rgb = [255, 200, 90];
+
+/** High-contrast marker colours: pure white walls, saturated markers. */
+const COLOR_WALL_HIGH_CONTRAST: Rgb = [255, 255, 255];
+const COLOR_ASH_HIGH_CONTRAST: Rgb = [128, 128, 128];
+const COLOR_START_HIGH_CONTRAST: Rgb = [0, 255, 128];
+const COLOR_EXIT_HIGH_CONTRAST: Rgb = [0, 255, 255];
 
 function rgb(color: Rgb): string {
   return `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
@@ -132,17 +159,22 @@ function rampColor(stops: readonly Rgb[], t: number): Rgb {
 }
 
 /**
- * Heat level (0..255) to a color string. Monotonic in brightness for both
- * palettes, so heat ordering survives any color vision.
+ * Heat level (0..255) to a color string. Monotonic in brightness for every
+ * palette, so heat ordering survives any color vision.
  */
-export function heatColor(heat: number, colorblindSafe = false): string {
-  const stops = colorblindSafe ? HEAT_STOPS_COLORBLIND : HEAT_STOPS_DEFAULT;
+export function heatColor(heat: number, colorblindSafe = false, highContrast = false): string {
+  const stops = highContrast
+    ? HEAT_STOPS_HIGH_CONTRAST
+    : colorblindSafe
+      ? HEAT_STOPS_COLORBLIND
+      : HEAT_STOPS_DEFAULT;
   return rgb(rampColor(stops, heat / 255));
 }
 
 /** Base fill color of a tile kind (before heat/burning/ash overlays). */
-export function tileBaseColor(kind: number): string {
-  return rgb(TILE_COLORS[kind] ?? TILE_COLORS[0] ?? [20, 16, 12]);
+export function tileBaseColor(kind: number, highContrast = false): string {
+  const table = highContrast ? TILE_COLORS_HIGH_CONTRAST : TILE_COLORS;
+  return rgb(table[kind] ?? table[0] ?? [20, 16, 12]);
 }
 
 /**
@@ -225,12 +257,13 @@ export function drawScene(
   const padding = options.padding ?? 8;
   const camera = options.camera ?? computeCamera(maze, viewport, padding);
   const colorblindSafe = options.colorblindSafe ?? false;
+  const highContrast = options.highContrast ?? false;
   const lineWidth = Math.max(1, Math.floor(camera.scale / 6));
 
   ctx.save();
 
   // 1. Background.
-  ctx.fillStyle = options.background ?? '#0a0806';
+  ctx.fillStyle = options.background ?? (highContrast ? '#000000' : '#0a0806');
   ctx.fillRect(0, 0, viewport.width, viewport.height);
 
   // 2–4. Tile layers: base kind, heat overlay, burning, ash.
@@ -240,7 +273,7 @@ export function drawScene(
       const i = indexOf(maze, x, y);
       const kind = kindAt(maze, x, y);
 
-      ctx.fillStyle = tileBaseColor(kind);
+      ctx.fillStyle = tileBaseColor(kind, highContrast);
       ctx.fillRect(rect.x, rect.y, rect.size, rect.size);
 
       const burning = (field.burning[i] ?? 0) === 1;
@@ -249,7 +282,7 @@ export function drawScene(
 
       if (!burning && !ash && heat > 0) {
         ctx.globalAlpha = Math.min(1, (heat / 255) * 0.9);
-        ctx.fillStyle = heatColor(heat, colorblindSafe);
+        ctx.fillStyle = heatColor(heat, colorblindSafe, highContrast);
         ctx.fillRect(rect.x, rect.y, rect.size, rect.size);
         ctx.globalAlpha = 1;
       }
@@ -258,14 +291,14 @@ export function drawScene(
         ctx.fillRect(rect.x, rect.y, rect.size, rect.size);
       }
       if (ash) {
-        ctx.fillStyle = rgb(COLOR_ASH);
+        ctx.fillStyle = rgb(highContrast ? COLOR_ASH_HIGH_CONTRAST : COLOR_ASH);
         ctx.fillRect(rect.x, rect.y, rect.size, rect.size);
       }
     }
   }
 
   // 5. Walls, batched into a single path.
-  ctx.strokeStyle = rgb(COLOR_WALL);
+  ctx.strokeStyle = rgb(highContrast ? COLOR_WALL_HIGH_CONTRAST : COLOR_WALL);
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
   for (let y = 0; y < maze.height; y++) {
@@ -299,8 +332,20 @@ export function drawScene(
   const sparkCenter = tileCenter(camera, spark.x, spark.y);
   const markerRadius = Math.max(2, Math.floor(camera.scale * 0.3));
 
-  drawRing(ctx, startCenter, markerRadius, rgb(COLOR_START), lineWidth);
-  drawDiamond(ctx, exitCenter, markerRadius, rgb(COLOR_EXIT), lineWidth);
+  drawRing(
+    ctx,
+    startCenter,
+    markerRadius,
+    rgb(highContrast ? COLOR_START_HIGH_CONTRAST : COLOR_START),
+    lineWidth,
+  );
+  drawDiamond(
+    ctx,
+    exitCenter,
+    markerRadius,
+    rgb(highContrast ? COLOR_EXIT_HIGH_CONTRAST : COLOR_EXIT),
+    lineWidth,
+  );
 
   // Spark: soft glow disc plus a bright core.
   const glowRadius = Math.max(2, camera.scale * 0.45);

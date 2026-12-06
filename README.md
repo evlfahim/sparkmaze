@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), Step 10 (daily mode), and Step 11 (difficulty presets + balance tests) are complete. Accessibility hardening and the plugin boundary land in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), Step 10 (daily mode), Step 11 (difficulty presets + balance tests), and Step 12 (accessibility hardening) are complete. The plugin boundary lands in a subsequent step.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -84,6 +84,16 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - The balance harness (`runBalance(seeds, options)` + `balanceSeeds(label, count)`) runs the solver over a deterministic seed batch and reports win rate plus mean steps/tiles-burned/burn-efficiency. Same label → same batch → same report.
 - `tests/balance.test.ts` (12 tests) asserts the reference solver's win rate stays in a target band per preset (easy ≥ 0.90, normal ≥ 0.80, hard and inferno in 0.35–0.75), that difficulty rises monotonically, and that harder presets burn more tiles. Tune a number in `presets.ts`, re-run `npm test -- balance`, and the tests tell you whether the preset stayed in range.
 - CLI usage: `npm run cli -- --seed 2025-06-07 --preset hard --solve`.
+
+## Accessibility and polish (`src/ui/a11y.ts`)
+
+- **Reduced motion**: the shell reads `prefers-reduced-motion: reduce` from the OS (or `?reduced-motion=1` in the URL) and adds a `sparkmaze-reduced-motion` class that disables all animations/transitions; `index.html` also carries a `@media (prefers-reduced-motion: reduce)` guard.
+- **aria-live status**: a dedicated polite live region (`aria-atomic`) announces the spark's position after every action — tile kind, heat, open/blocked sides, exit direction (`describePosition`) — plus pause/resume/restart/win/lose outcomes. Repeated identical messages are coalesced so screen readers are not spammed.
+- **Focus trap**: Tab/Shift+Tab cycle inside the shell (canvas + buttons + d-pad), wrapping at both ends; the trap deactivates on `destroy()`.
+- **High-contrast palette**: `?contrast=1` (or the OS `prefers-contrast: more`) switches the renderer to pure-black backgrounds, pure-white walls, saturated markers, and a black→white heat ramp that is monotonic in brightness.
+- **Mobile touch**: swipe gestures (≥24px) plus an on-screen d-pad (↑ ↓ ← → and Wait) with 44px touch targets; `touch-action: none` on the canvas keeps swipes in the game.
+- **Keyboard-only playthrough note** (recorded against `npm run dev`): Tab lands on the canvas (focus ring visible), arrow keys move the spark and each move is announced in the live region ("Spark at (7, 7) on floor tile, heat 30. Open: north, east. Exit is 12 tiles south and east."), Space waits, V vents, F lays a firebreak, P pauses (announced "Paused."), R restarts (announced with the fresh position description), and the greedy solver run confirms a full keyboard-only win is achievable on the easy preset.
+- Verified in `tests/a11y.test.ts` (15 tests): reduced-motion resolution, focus-trap cycling/wrap/deactivation, announcer coalescing, position descriptions (including fire-blocked sides and the exit tile), and the high-contrast palette (monotonic brightness, distinct tile kinds, white walls, black background).
 
 ## Requirements
 
