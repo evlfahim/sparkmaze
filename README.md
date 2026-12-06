@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), and Step 4 (heat simulation) are complete. Player rules, session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), and Step 5 (spark player rules) are complete. Session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -30,6 +30,14 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), and Ste
 - `igniteAt(maze, field, x, y)` is deliberate ignition (burn a shortcut); it refuses damp, ash, and fuel-less tiles.
 - Tunables via `HeatOptions`: `ignitionThreshold`, `decayRate`, `spreadRate`, `burnTicks`, `fuelBurnRate`, `spreadHeat`, `windDir`, `windStrength`.
 - Helpers: `heatAt`, `isBurning`, `isAsh`, `burningCount`, `ashCount`, `maxHeat`, `renderHeatAscii` (CLI overlay), plus `serializeHeatField` / `deserializeHeatField` / `heatFingerprint` for replay logs and tick-for-tick determinism assertions (`tests/heat.test.ts`).
+
+## Spark player rules (`src/engine/player.ts`)
+
+- `createSpark(maze, options?)` places the spark at the maze start with a fuel budget (its own life force, separate from tile fuel). Every action costs fuel; when the budget hits zero the spark dies of exhaustion.
+- Actions (`applyAction`): `move` (relocate one tile, depositing trail heat on the tile left behind), `wait` (hold position, cheap), `vent` (dump heat on the current tile — emergency ignition control), and `firebreak` (drain the current tile's fuel to zero so fire can never spread through it — offense and defense with one resource).
+- Movement is blocked by walls, by burning tiles, and by ash tiles — the spark's own trail physically closes the retreat, forcing rerouting instead of memorization.
+- Win/lose: reaching the exit wins (`reached-exit`); the spark dies if its tile catches fire or turns to ash (`burned`), if the fuel budget runs out (`fuel-exhausted`), or if every neighbour is blocked (`trapped`).
+- Helpers: `canEnter`, `availableMoves`, `isTrapped`, `checkStanding`, `checkTrapped`, `atExit`, `isOver`, plus `snapshotSpark` / `restoreSpark` / `sparkFingerprint` for replay logs and determinism assertions (`tests/player.test.ts`).
 
 ## Requirements
 

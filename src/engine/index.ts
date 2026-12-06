@@ -73,6 +73,30 @@ export {
 } from './heat';
 export type { HeatField, HeatOptions, Wind } from './heat';
 
+export {
+  createSpark,
+  applyAction,
+  isOver,
+  atExit,
+  canEnter,
+  availableMoves,
+  isTrapped,
+  checkStanding,
+  checkTrapped,
+  snapshotSpark,
+  restoreSpark,
+  sparkFingerprint,
+  renderSparkAscii,
+} from './player';
+export type {
+  PlayerAction,
+  PlayerOptions,
+  SparkState,
+  SparkSnapshot,
+  ActionResult,
+  EndReason,
+} from './player';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).
