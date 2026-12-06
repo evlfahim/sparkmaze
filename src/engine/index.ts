@@ -17,6 +17,42 @@ export {
 } from './rng';
 export type { Rng, RngSeed, RngAlgorithm } from './rng';
 
+export {
+  WALL_N,
+  WALL_E,
+  WALL_S,
+  WALL_W,
+  WALL_ALL,
+  TILE_FLOOR,
+  TILE_FUEL,
+  TILE_DAMP,
+  TILE_ASH_PRONE,
+  TILE_KIND_NAMES,
+  createMaze,
+  indexOf,
+  inBounds,
+  wallsAt,
+  hasWall,
+  isOpen,
+  neighbour,
+  neighbours,
+  openSideCount,
+  isDeadEnd,
+  kindAt,
+  fuelAt,
+  bfsOrder,
+  reachableCount,
+  isFullyReachable,
+  shortestPath,
+  deadEndCount,
+  edgeCount,
+  serializeMaze,
+  deserializeMaze,
+  mazeFingerprint,
+  renderAscii,
+} from './maze';
+export type { Maze, MazeOptions, Point, TileKind, Direction } from './maze';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).

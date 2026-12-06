@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold) and Step 2 (seeded randomness) are complete. The engine core (`src/engine`), heat simulation, player rules, CLI simulator, and canvas UI are built in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), and Step 3 (maze generation) are complete. Heat simulation, player rules, session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -12,6 +12,15 @@ Step 1 (scaffold) and Step 2 (seeded randomness) are complete. The engine core (
 - The `Rng` interface adds `nextInt`, `chance`, `pick`, `shuffle`, and `fork(label)` (independent but reproducible child streams).
 - `dailySeedFromISODate('2025-06-07')` → `'sparkmaze-daily:2025-06-07'`: one board per day for every player.
 - Identical seeds always produce identical streams; different seeds produce different streams (asserted in `tests/rng.test.ts`).
+
+## Maze generation (`src/engine/maze.ts`)
+
+- `createMaze(seed, options?)` builds a `width x height` grid (default 15x15) of cells, each with a 4-bit wall mask (`WALL_N | WALL_E | WALL_S | WALL_W`), a tile kind, and a fuel amount.
+- Carving is an iterative recursive backtracker, so the result is always a perfect maze: every cell is reachable from the start (asserted by BFS in `tests/maze.test.ts`).
+- `braid` (default 0.15) opens a fraction of dead ends into loops, giving alternate routes; `braid: 1` removes every dead end.
+- Tile kinds come from the same seed: `TILE_FUEL` (burns hot, 176-255 fuel), `TILE_DAMP` (never ignites, fuel 0), `TILE_ASH_PRONE` (leaves permanent ash), and `TILE_FLOOR`. Densities are tunable via `fuelDensity` / `dampDensity` / `ashDensity`; the start and exit are always plain floor.
+- Carving, braiding, and tile placement each draw from an independent `fork()` of the seed, so changing one stage never shifts the others.
+- Helpers: `hasWall`, `isOpen`, `neighbour(s)`, `isDeadEnd`, `kindAt`, `fuelAt`, `bfsOrder`, `shortestPath`, `isFullyReachable`, `deadEndCount`, `edgeCount`, `renderAscii`, plus `serializeMaze` / `deserializeMaze` / `mazeFingerprint` for byte-for-byte determinism checks and replay logs.
 
 ## Requirements
 
