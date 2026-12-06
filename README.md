@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), and Step 9 (UI shell) are complete. Daily mode, difficulty tuning, and accessibility hardening land in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), and Step 10 (daily mode) are complete. Difficulty tuning and accessibility hardening land in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -69,6 +69,14 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - `encodeResult(seed, score)` produces a compact `SM1.<base64url(JSON)>` share string (URL/clipboard-safe, no `+ / =`); `decodeResult` is strict and throws `RangeError` on malformed input. Round-tripping is asserted in `tests/share.test.ts` (11 tests), including a real session score.
 - The seed comes from `?seed=` in the URL, falling back to today's daily seed (`dailySeedFromISODate`).
 
+## Daily mode (`src/ui/daily.ts`)
+
+- One board per day: `DailyTracker` resolves today's date (UTC) from an injected clock (`systemClock` or `fakeClock(epochMs)` in tests) into the shared seed via `dailySeedFromISODate` — every player on the same date gets the identical maze, fuel layout, and wind.
+- Persistence goes through an injected `StorageLike` (the DOM `localStorage` in the browser, `createMemoryStorage()` in Node/tests). Per-day records (`sparkmaze.daily.result.<date>`) and the streak (`sparkmaze.daily.streak`) are versioned and strictly validated — corrupt data throws instead of silently resetting.
+- Streak rules: a win the day after the last win extends the streak; a gap or first win resets it to 1; a loss breaks it to 0; the best streak is never lowered. Re-recording the same date is idempotent (no double-counting).
+- Offline share strings: `buildShareString` produces `DAILY1.<JSON>` carrying the date, streak, best streak, and the standard `SM1.` result string; `DailyTracker.decodeShare` / `verifyDailyShare` decode strictly and verify the embedded seed matches the date's shared seed. No server, no accounts.
+- Verified in `tests/daily.test.ts` (16 tests) with a faked clock across three dates: seed stability, per-day records, streak extension/reset/break, and share round-trips.
+
 ## Requirements
 
 - Node 20+ (developed on Node 22)
@@ -94,7 +102,7 @@ npm run dev      # Vite dev server at http://localhost:5173
 ## Layout
 
 - `src/engine/` — DOM-free game engine (pure TypeScript; no window/document/canvas)
-- `src/ui/` — thin canvas/UI adapter (`render.ts` frame renderer, `app.ts` shell, `share.ts` result strings)
+- `src/ui/` — thin canvas/UI adapter (`render.ts` frame renderer, `app.ts` shell, `share.ts` result strings, `daily.ts` daily mode)
 - `src/main.ts` — browser entry point
 - `src/cli.ts` — headless CLI entry point
 - `tests/` — Vitest tests (temp files only; nothing persisted)
