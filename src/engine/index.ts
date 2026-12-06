@@ -97,6 +97,27 @@ export type {
   EndReason,
 } from './player';
 
+export {
+  createSession,
+  step,
+  simulateRun,
+  getScore,
+  sessionFingerprint,
+  serializeRun,
+  deserializeRun,
+} from './session';
+export type {
+  Session,
+  SessionOptions,
+  SessionConfig,
+  SessionStatus,
+  SessionEndReason,
+  SessionScore,
+  StepResult,
+  ReplayEntry,
+  RunLog,
+} from './session';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).
