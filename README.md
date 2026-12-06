@@ -4,7 +4,17 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), Step 9 (UI shell), Step 10 (daily mode), Step 11 (difficulty presets + balance tests), and Step 12 (accessibility hardening) are complete. The plugin boundary lands in a subsequent step.
+All 15 build steps are complete: seeded engine, maze generation, heat simulation, spark rules, session orchestration, CLI, canvas renderer, UI shell, daily mode, difficulty presets + balance tests, accessibility hardening, and the DOM-free plugin boundary.
+
+## Why heat is the mechanic
+
+Most mazes are static: the layout never changes, so solving is pure memory. In SparkMaze, **heat is the game**:
+
+- **You are the spark.** Every move deposits heat on the tile you leave. Your own trail is the thing that closes behind you — backtracking is physically blocked by burning and ash tiles, so you must keep rerouting instead of memorizing.
+- **Fire spreads on a fixed tick.** Heat above the ignition threshold lights a tile; fire spreads to open neighbours, biased downwind by the seed-derived wind. Tiles with dense fuel burn hotter and longer; damp tiles never ignite; ash-prone tiles leave permanent ash that blocks forever.
+- **One resource, offense and defense.** `vent` dumps heat to ignite a fuel-dense wall and open a shortcut; `firebreak` drains a tile's fuel so fire can never spread through it. Both cost fuel from your own budget.
+- **The maze rewrites itself.** The board you are solving is actively changing: corridors ignite, retreats burn shut, and the optimal route from a minute ago may no longer exist.
+- **Deterministic and comparable.** Everything — maze, fuel layout, wind, fire — derives from one seed, so a daily seed gives every player the identical board, and every run is a replayable seed + action log.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -105,7 +115,15 @@ npx tsc -p tsconfig.engine.json --noEmit   # must pass; fails if the engine ever
 
 - **`plugin/manifest.json`** — plugin id, name, version, entry (`src/engine/index.ts`), the exported engine surface (`createSession`, `step`, `getState`, `serializeRun`, `deserializeRun`, `getScore`, `solveGreedy`, `runBalance`, presets, daily seed), and a JSON Schema `configSchema` for host-supplied difficulty/wind/fuel-density configuration.
 - **`plugin/adapter.ts`** — shows how a host wraps the engine: `createPlugin(seed, surface, config)` binds a session to a host-supplied `RenderSurface` (a plain `render(state: SessionState)` callback — canvas, DOM, terminal, or test assertions), forwards input events as `PlayerAction`s, and re-renders after every action. `restorePlugin(text, surface)` rebuilds a run from a serialized replay log. `getState` returns a JSON-safe plain-data snapshot (tile kinds, walls, heat, ash, spark position, score) with no engine internals.
-- Verified in `tests/plugin.test.ts` (7 tests): manifest shape, snapshot purity/JSON round-trip, input forwarding, preset rejection, engine/plugin agreement, replay restore, and single-fire `onRunEnd`.
+### Wrapping the engine as a Plugin (step by step)
+
+1. **Read the manifest** (`plugin/manifest.json`): it declares the plugin id (`sparkmaze-engine`), entry (`src/engine/index.ts`), the exported engine surface (`createSession`, `step`, `getState`, `serializeRun`, `deserializeRun`, `getScore`, `simulateRun`, `solveGreedy`, `runBalance`, presets, `dailySeedFromISODate`), and the JSON Schema `configSchema` your host configuration must satisfy.
+2. **Pick a seed and config.** Use `dailySeedFromISODate('YYYY-MM-DD')` for the shared daily board, or any string. Build your config as `AdapterConfig`: a `preset` id (`easy`/`normal`/`hard`/`inferno`) plus optional raw `options` merged over the preset (maze/heat/player tuning, `ticksPerAction`, `maxTicks`).
+3. **Implement a `RenderSurface`.** The only contract is `render(state: SessionState)` — a plain-data snapshot (walls, tile kinds, fuel, heat, burning, ash, wind, spark, status, score) with no engine internals. Draw it however you like: canvas, DOM, terminal, or test assertions. Optionally add `onRunEnd(state)` for the single win/lose callback.
+4. **Create the plugin**: `const plugin = createPlugin(seed, surface, config)`. It builds the session, renders the initial frame, and returns a `SparkMazePlugin`.
+5. **Forward your input events** as engine actions: `plugin.move(dir)` (0=N, 1=E, 2=S, 3=W), or `plugin.sendInput({ type: 'wait' | 'vent' | 'firebreak' })`. Each call steps the session, ticks the heat field, re-renders, and returns `{ applied, reason? }`. Use `plugin.legalMoves()` to exclude fire/ash-blocked directions.
+6. **Read telemetry and replays**: `plugin.score()` returns steps, time, tiles burned, firebreaks, and burn efficiency; `plugin.serializeReplay()` returns the compact replay log. To restore a run later, call `restorePlugin(text, surface)` — it re-simulates the logged actions deterministically.
+7. **Verify the boundary**: run `npx tsc -p tsconfig.engine.json --noEmit`. It typechecks `src/engine` + `plugin/adapter.ts` with DOM libs excluded, so it fails the moment the engine touches `window`/`document`/canvas. See `plugin/adapter.ts` for a complete worked example (including browser keyboard wiring) and `tests/plugin.test.ts` for the contract tests.
 
 ## Requirements
 
@@ -117,6 +135,33 @@ npx tsc -p tsconfig.engine.json --noEmit   # must pass; fails if the engine ever
 npm install
 npm run dev      # Vite dev server at http://localhost:5173
 ```
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Arrow keys / WASD | Move (deposits trail heat on the tile you leave) |
+| Space | Wait one tick (cheap; lets fire spread or decay) |
+| V | Vent — dump heat on the current tile (deliberate ignition) |
+| F | Firebreak — drain the current tile's fuel so fire can't pass |
+| P | Pause / resume |
+| R | Restart the run |
+| Touch | Swipe ≥24px on the board to move; on-screen d-pad (↑ ↓ ← → + Wait) with 44px targets |
+
+Keyboard-only play is fully supported: Tab focuses the canvas, every move is announced in an aria-live region, and Tab/Shift+Tab cycle inside the shell. `?reduced-motion=1` (or the OS setting) disables animations; `?contrast=1` switches to the high-contrast palette.
+
+## Daily seed and share strings
+
+- **Daily seed**: the seed is `sparkmaze-daily:<YYYY-MM-DD>` (UTC date). Every player on the same date gets the identical maze, fuel layout, and wind. The browser shell reads `?seed=` from the URL and falls back to today's daily seed.
+- **Result string**: `encodeResult(seed, score)` produces `SM1.<base64url(JSON)>` — URL/clipboard-safe (no `+ / =`), carrying the seed and score telemetry (steps, time, tiles burned, firebreaks, burn efficiency). `decodeResult` is strict and throws `RangeError` on malformed input.
+- **Daily share string**: `buildShareString` produces `DAILY1.<JSON>` carrying the date, current streak, best streak, and the embedded `SM1.` result string. `DailyTracker.decodeShare` / `verifyDailyShare` decode strictly and verify the embedded seed matches the date's shared seed — no server, no accounts.
+- **Streak rules** (localStorage): a win the day after the last win extends the streak; a gap or first win resets it to 1; a loss breaks it to 0; the best streak is never lowered; re-recording the same date is idempotent.
+
+## Difficulty tuning
+
+Presets live in `src/engine/presets.ts` (`easy`, `normal`, `hard`, `inferno`) and bundle maze size, fuel/damp/ash densities, braid, wind pattern (`'seed'` or fixed direction + strength), spread rate, ignition threshold, decay rate, and the spark's fuel budget. Every field is also overridable per-session via `SessionOptions` (see `plugin/manifest.json`'s `configSchema` for the full list).
+
+To tune: edit a number in `presets.ts`, then run `npm test -- balance`. The balance harness runs the greedy reference solver over a deterministic seed batch and asserts each preset's win rate stays in its target band (easy ≥ 0.90, normal ≥ 0.80, hard/inferno 0.35–0.75), that difficulty rises monotonically, and that harder presets burn more tiles. The CLI can probe a single seed: `npm run cli -- --seed 2025-06-07 --preset hard --solve`.
 
 ## Scripts
 
