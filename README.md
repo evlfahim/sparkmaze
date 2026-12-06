@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), and Step 7 (headless CLI) are complete. The canvas UI is built in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), Step 7 (headless CLI), Step 8 (canvas renderer), and Step 9 (UI shell) are complete. Daily mode, difficulty tuning, and accessibility hardening land in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -62,6 +62,13 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - `computeCamera(maze, viewport)` fits the whole grid with padding and integer tile sizes; the renderer never mutates the session it renders.
 - Verified headlessly in `tests/render.smoke.test.ts` (13 tests) with a stubbed `CanvasRenderingContext2D` that records fills, strokes, and arcs — no browser needed.
 
+## UI shell (`src/ui/app.ts`) and share strings (`src/ui/share.ts`)
+
+- `mountApp(root, options)` builds the browser shell: HUD (fuel, max heat, timer, steps, aria-live status), canvas board, Pause/Restart/Share buttons, and a daily-seed banner. It owns no game logic — every input becomes an engine `PlayerAction` fed through `step`.
+- Keyboard: arrows/WASD move, Space wait, V vent, F firebreak, P pause, R restart. Touch: swipe gestures (≥24px) map to moves (`swipeToAction`). Pure helpers `keyToAction` and `formatTime` are exported for tests.
+- `encodeResult(seed, score)` produces a compact `SM1.<base64url(JSON)>` share string (URL/clipboard-safe, no `+ / =`); `decodeResult` is strict and throws `RangeError` on malformed input. Round-tripping is asserted in `tests/share.test.ts` (11 tests), including a real session score.
+- The seed comes from `?seed=` in the URL, falling back to today's daily seed (`dailySeedFromISODate`).
+
 ## Requirements
 
 - Node 20+ (developed on Node 22)
@@ -87,7 +94,7 @@ npm run dev      # Vite dev server at http://localhost:5173
 ## Layout
 
 - `src/engine/` — DOM-free game engine (pure TypeScript; no window/document/canvas)
-- `src/ui/` — thin canvas/UI adapter (`render.ts` is the frame renderer; app shell lands in later steps)
+- `src/ui/` — thin canvas/UI adapter (`render.ts` frame renderer, `app.ts` shell, `share.ts` result strings)
 - `src/main.ts` — browser entry point
 - `src/cli.ts` — headless CLI entry point
 - `tests/` — Vitest tests (temp files only; nothing persisted)
