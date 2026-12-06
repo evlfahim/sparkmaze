@@ -8,6 +8,15 @@
 
 export const ENGINE_VERSION = '0.1.0';
 
+export {
+  createRng,
+  createXoshiro128ss,
+  createMulberry32,
+  hashString,
+  dailySeedFromISODate,
+} from './rng';
+export type { Rng, RngSeed, RngAlgorithm } from './rng';
+
 /**
  * Placeholder session factory. Replaced by the real session orchestrator
  * in a later step (src/engine/session.ts).

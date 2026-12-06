@@ -4,7 +4,14 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold) is complete. The engine core (`src/engine`), heat simulation, player rules, CLI simulator, and canvas UI are built in subsequent steps.
+Step 1 (scaffold) and Step 2 (seeded randomness) are complete. The engine core (`src/engine`), heat simulation, player rules, CLI simulator, and canvas UI are built in subsequent steps.
+
+## Seeded randomness (`src/engine/rng.ts`)
+
+- `createRng(seed, algorithm?)` — deterministic generator; strings are hashed with FNV-1a (`hashString`), numbers are used as uint32. Default algorithm is `xoshiro128ss` (state expanded via splitmix32); `mulberry32` is available as a fallback.
+- The `Rng` interface adds `nextInt`, `chance`, `pick`, `shuffle`, and `fork(label)` (independent but reproducible child streams).
+- `dailySeedFromISODate('2025-06-07')` → `'sparkmaze-daily:2025-06-07'`: one board per day for every player.
+- Identical seeds always produce identical streams; different seeds produce different streams (asserted in `tests/rng.test.ts`).
 
 ## Requirements
 
