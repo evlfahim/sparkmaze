@@ -4,7 +4,7 @@ A browser maze where you are the spark: your trail ignites corridors, fire sprea
 
 ## Status
 
-Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), and Step 5 (spark player rules) are complete. Session orchestration, CLI simulator, and canvas UI are built in subsequent steps.
+Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 (heat simulation), Step 5 (spark player rules), Step 6 (session orchestration), and Step 7 (headless CLI) are complete. The canvas UI is built in subsequent steps.
 
 ## Seeded randomness (`src/engine/rng.ts`)
 
@@ -38,6 +38,21 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - Movement is blocked by walls, by burning tiles, and by ash tiles — the spark's own trail physically closes the retreat, forcing rerouting instead of memorization.
 - Win/lose: reaching the exit wins (`reached-exit`); the spark dies if its tile catches fire or turns to ash (`burned`), if the fuel budget runs out (`fuel-exhausted`), or if every neighbour is blocked (`trapped`).
 - Helpers: `canEnter`, `availableMoves`, `isTrapped`, `checkStanding`, `checkTrapped`, `atExit`, `isOver`, plus `snapshotSpark` / `restoreSpark` / `sparkFingerprint` for replay logs and determinism assertions (`tests/player.test.ts`).
+
+## Session orchestration (`src/engine/session.ts`)
+
+- `createSession(seed, options?)` glues maze + heat field + spark into one fixed-step run; `step(session, action)` applies one player action, then ticks the heat field `ticksPerAction` times, checking win/lose after every tick and freezing the field once the run ends.
+- `simulateRun(seed, actions, options?)` plays a whole action sequence in one call (used by tests and the balance harness).
+- `getScore(session)` returns steps, ticks, tiles burned, firebreaks/vents used, fuel left, the BFS shortest-path baseline, and burn efficiency (shortest path / steps taken).
+- `serializeRun` / `deserializeRun` write and verify compact replay logs: seed + config + action sequence + final fingerprint, re-simulated byte-for-byte.
+
+## Headless CLI (`src/cli.ts`)
+
+- `npm run cli -- --seed 2025-06-07 --solve` prints the ASCII maze, runs the greedy reference solver, then prints the final heat overlay, the score block, the session fingerprint, and the replay log.
+- `--seed daily` resolves to today's shared daily seed (`dailySeedFromISODate`); integer seeds are accepted as numbers.
+- Other flags: `--width`, `--height`, `--ticks-per-action`, `--max-ticks`, `--help`. Unknown flags exit with code 2.
+- The greedy solver (`solveGreedy`) walks the BFS shortest path to the exit, rerouting around burning/ash tiles as the fire evolves; when the exit is unreachable it steps toward the neighbour with the most open sides (deterministic tie-break).
+- Fully deterministic: the same seed and flags produce byte-identical output across invocations (asserted in `tests/cli.test.ts`).
 
 ## Requirements
 
