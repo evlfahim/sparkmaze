@@ -95,6 +95,18 @@ Step 1 (scaffold), Step 2 (seeded randomness), Step 3 (maze generation), Step 4 
 - **Keyboard-only playthrough note** (recorded against `npm run dev`): Tab lands on the canvas (focus ring visible), arrow keys move the spark and each move is announced in the live region ("Spark at (7, 7) on floor tile, heat 30. Open: north, east. Exit is 12 tiles south and east."), Space waits, V vents, F lays a firebreak, P pauses (announced "Paused."), R restarts (announced with the fresh position description), and the greedy solver run confirms a full keyboard-only win is achievable on the easy preset.
 - Verified in `tests/a11y.test.ts` (15 tests): reduced-motion resolution, focus-trap cycling/wrap/deactivation, announcer coalescing, position descriptions (including fire-blocked sides and the exit tile), and the high-contrast palette (monotonic brightness, distinct tile kinds, white walls, black background).
 
+## Plugin boundary (`plugin/`)
+
+The engine under `src/engine/` is a DOM-free package: pure TypeScript with no `window`/`document`/canvas imports, so it runs in Node, tests, the CLI, or any host. The boundary is enforced by `tsconfig.engine.json`, which typechecks `src/engine` plus `plugin/adapter.ts` with DOM libs excluded (`"lib": ["ES2022"], "types": []`):
+
+```bash
+npx tsc -p tsconfig.engine.json --noEmit   # must pass; fails if the engine ever touches the DOM
+```
+
+- **`plugin/manifest.json`** — plugin id, name, version, entry (`src/engine/index.ts`), the exported engine surface (`createSession`, `step`, `getState`, `serializeRun`, `deserializeRun`, `getScore`, `solveGreedy`, `runBalance`, presets, daily seed), and a JSON Schema `configSchema` for host-supplied difficulty/wind/fuel-density configuration.
+- **`plugin/adapter.ts`** — shows how a host wraps the engine: `createPlugin(seed, surface, config)` binds a session to a host-supplied `RenderSurface` (a plain `render(state: SessionState)` callback — canvas, DOM, terminal, or test assertions), forwards input events as `PlayerAction`s, and re-renders after every action. `restorePlugin(text, surface)` rebuilds a run from a serialized replay log. `getState` returns a JSON-safe plain-data snapshot (tile kinds, walls, heat, ash, spark position, score) with no engine internals.
+- Verified in `tests/plugin.test.ts` (7 tests): manifest shape, snapshot purity/JSON round-trip, input forwarding, preset rejection, engine/plugin agreement, replay restore, and single-fire `onRunEnd`.
+
 ## Requirements
 
 - Node 20+ (developed on Node 22)
@@ -120,6 +132,7 @@ npm run dev      # Vite dev server at http://localhost:5173
 ## Layout
 
 - `src/engine/` — DOM-free game engine (pure TypeScript; no window/document/canvas): rng, maze, heat, player, session, solver, presets, balance
+- `plugin/` — plugin boundary: `manifest.json` (id, exports, config schema) and `adapter.ts` (host wiring example), guarded by `tsconfig.engine.json`
 - `src/ui/` — thin canvas/UI adapter (`render.ts` frame renderer, `app.ts` shell, `share.ts` result strings, `daily.ts` daily mode)
 - `src/main.ts` — browser entry point
 - `src/cli.ts` — headless CLI entry point

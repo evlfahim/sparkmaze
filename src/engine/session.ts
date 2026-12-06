@@ -21,6 +21,7 @@ import {
   shortestPath,
   type Maze,
   type MazeOptions,
+  type Point,
 } from './maze';
 import {
   ashCount,
@@ -28,6 +29,7 @@ import {
   tickHeat,
   type HeatField,
   type HeatOptions,
+  type Wind,
 } from './heat';
 import {
   applyAction,
@@ -276,6 +278,64 @@ export function getScore(session: Session): SessionScore {
     burnEfficiency,
     won,
     endReason: session.endReason,
+  };
+}
+
+/**
+ * A plain-data snapshot of everything a host needs to render one frame.
+ *
+ * This is the read surface for plugin hosts: it contains no engine internals
+ * (no RNG, no resolved options), only the tile data, heat arrays, spark
+ * position, and run status. Safe to JSON-serialize and to pass across a
+ * plugin boundary.
+ */
+export interface SessionState {
+  readonly seed: RngSeed;
+  readonly width: number;
+  readonly height: number;
+  /** Per-cell wall bitmask (WALL_N | WALL_E | WALL_S | WALL_W). */
+  readonly walls: number[];
+  /** Per-cell tile kind (TILE_* constants). */
+  readonly kinds: number[];
+  /** Per-cell fuel amount, 0..255. */
+  readonly fuel: number[];
+  readonly start: Point;
+  readonly exit: Point;
+  /** Per-tile heat, 0..255. */
+  readonly heat: number[];
+  /** Per-tile burning flag (0 or 1). */
+  readonly burning: number[];
+  /** Per-tile permanent ash flag (0 or 1). */
+  readonly ash: number[];
+  readonly tick: number;
+  readonly wind: Wind;
+  readonly spark: { x: number; y: number; fuel: number; steps: number };
+  readonly status: SessionStatus;
+  readonly endReason: SessionEndReason | null;
+  readonly score: SessionScore;
+}
+
+/** Take a plain-data snapshot of a session for rendering or telemetry. */
+export function getState(session: Session): SessionState {
+  const { maze, field, spark } = session;
+  return {
+    seed: session.seed,
+    width: maze.width,
+    height: maze.height,
+    walls: Array.from(maze.walls),
+    kinds: Array.from(maze.kinds),
+    fuel: Array.from(maze.fuel),
+    start: { ...maze.start },
+    exit: { ...maze.exit },
+    heat: Array.from(field.heat),
+    burning: Array.from(field.burning),
+    ash: Array.from(field.ash),
+    tick: field.tick,
+    wind: { ...field.wind },
+    spark: { x: spark.x, y: spark.y, fuel: spark.fuel, steps: spark.steps },
+    status: session.status,
+    endReason: session.endReason,
+    score: getScore(session),
   };
 }
 

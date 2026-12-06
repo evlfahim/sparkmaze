@@ -1,0 +1,84 @@
+{
+  "id": "sparkmaze-engine",
+  "name": "SparkMaze Engine",
+  "version": "0.1.0",
+  "description": "DOM-free maze engine: seeded maze generation, heat-field fire simulation, spark player rules, daily seeds, scoring, and replay logs. Wrap it in any host by supplying a render surface and input events (see adapter.ts).",
+  "entry": "../src/engine/index.ts",
+  "license": "MIT",
+  "engines": {
+    "typescript": ">=5.0"
+  },
+  "exports": {
+    "createSession": "src/engine/session.ts#createSession",
+    "step": "src/engine/session.ts#step",
+    "getState": "src/engine/session.ts#getState",
+    "serializeRun": "src/engine/session.ts#serializeRun",
+    "deserializeRun": "src/engine/session.ts#deserializeRun",
+    "getScore": "src/engine/session.ts#getScore",
+    "simulateRun": "src/engine/session.ts#simulateRun",
+    "sessionFingerprint": "src/engine/session.ts#sessionFingerprint",
+    "solveGreedy": "src/engine/solver.ts#solveGreedy",
+    "runBalance": "src/engine/balance.ts#runBalance",
+    "PRESETS": "src/engine/presets.ts#PRESETS",
+    "getPreset": "src/engine/presets.ts#getPreset",
+    "dailySeedFromISODate": "src/engine/rng.ts#dailySeedFromISODate"
+  },
+  "configSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "SparkMaze session configuration",
+    "description": "Host-supplied configuration for createSession(seed, options). All fields optional; omitted fields fall back to engine defaults. Presets (easy/normal/hard/inferno) resolve to equivalent SessionOptions via resolvePresetOptions.",
+    "type": "object",
+    "properties": {
+      "preset": {
+        "type": "string",
+        "enum": ["easy", "normal", "hard", "inferno"],
+        "description": "Named difficulty preset; overrides individual tuning fields below."
+      },
+      "maze": {
+        "type": "object",
+        "properties": {
+          "width": { "type": "integer", "minimum": 2, "default": 15 },
+          "height": { "type": "integer", "minimum": 2, "default": 15 },
+          "braid": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.15 },
+          "fuelDensity": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.12 },
+          "dampDensity": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.08 },
+          "ashDensity": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.06 },
+          "algorithm": { "type": "string", "enum": ["xoshiro128ss", "mulberry32"], "default": "xoshiro128ss" }
+        },
+        "additionalProperties": false
+      },
+      "heat": {
+        "type": "object",
+        "properties": {
+          "ignitionThreshold": { "type": "number", "minimum": 1, "maximum": 255, "default": 120 },
+          "decayRate": { "type": "number", "minimum": 0, "maximum": 255, "default": 6 },
+          "spreadRate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.35 },
+          "windStrength": { "type": "number", "minimum": 0, "maximum": 1, "description": "Overrides the seed-derived wind strength." },
+          "windDir": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Overrides the seed-derived wind direction (0=N, 1=E, 2=S, 3=W)." },
+          "burnTicks": { "type": "integer", "minimum": 1, "default": 8 },
+          "fuelBurnRate": { "type": "integer", "minimum": 0, "maximum": 255, "default": 16 },
+          "spreadHeat": { "type": "integer", "minimum": 0, "maximum": 255, "default": 96 }
+        },
+        "additionalProperties": false
+      },
+      "player": {
+        "type": "object",
+        "properties": {
+          "fuel": { "type": "number", "minimum": 0, "default": 1000 },
+          "moveCost": { "type": "number", "minimum": 0, "default": 10 },
+          "waitCost": { "type": "number", "minimum": 0, "default": 2 },
+          "ventCost": { "type": "number", "minimum": 0, "default": 15 },
+          "firebreakCost": { "type": "number", "minimum": 0, "default": 40 },
+          "trailHeat": { "type": "integer", "minimum": 0, "maximum": 255, "default": 140 },
+          "ambientHeat": { "type": "integer", "minimum": 0, "maximum": 255, "default": 30 },
+          "ventHeat": { "type": "integer", "minimum": 0, "maximum": 255, "default": 200 },
+          "firebreakHeat": { "type": "integer", "minimum": 0, "maximum": 255, "default": 255 }
+        },
+        "additionalProperties": false
+      },
+      "ticksPerAction": { "type": "integer", "minimum": 1, "default": 1 },
+      "maxTicks": { "type": "integer", "minimum": 1, "default": 5000 }
+    },
+    "additionalProperties": false
+  }
+}
